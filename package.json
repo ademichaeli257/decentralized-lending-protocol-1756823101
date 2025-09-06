@@ -2,15 +2,19 @@
 {
   "name": "decentralized-lending-protocol-1756823101-tests",
   "version": "1.0.0",
-  "description": "Run unit tests on this project.",
+  "description": "Decentralized lending protocol with interest rate calculator and lending pool contracts",
   "type": "module",
   "private": true,
   "scripts": {
     "test": "vitest run",
     "test:report": "vitest run -- --coverage --costs",
-    "test:watch": "chokidar \"tests/**/*.ts\" \"contracts/**/*.clar\" -c \"npm run test:report\""
+    "test:watch": "chokidar \"tests/**/*.ts\" \"contracts/**/*.clar\" -c \"npm run test:report\"",
+    "check": "clarinet check",
+    "console": "clarinet console",
+    "requirements": "clarinet requirements",
+    "dac": "clarinet dac"
   },
-  "author": "",
+  "author": "ademichaeli257",
   "license": "ISC",
   "dependencies": {
     "@hirosystems/clarinet-sdk": "^2.3.2",
