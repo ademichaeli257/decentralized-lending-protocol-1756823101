@@ -71,7 +71,7 @@
 (define-data-var borrow-index uint PRECISION)
 
 ;; Last update timestamp
-(define-data-var last-update-time uint stacks-block-time)
+(define-data-var last-update-time uint u0)
 
 ;; =============================================================================
 ;; DATA MAPS - User Positions and State
@@ -115,6 +115,15 @@
 
 ;; Counter for pool snapshots
 (define-data-var snapshot-counter uint u0)
+
+;; =============================================================================
+;; PRIVATE FUNCTIONS - Utility Functions
+;; =============================================================================
+
+;; Return minimum of two uints
+(define-private (min (a uint) (b uint))
+  (if (<= a b) a b)
+)
 
 ;; =============================================================================
 ;; PRIVATE FUNCTIONS - Interest Rate Calculations
@@ -161,7 +170,7 @@
 ;; Update global interest indices
 (define-private (update-interest-indices)
   (let (
-    (current-time stacks-block-time)
+    (current-time block-height)
     (last-time (var-get last-update-time))
     (time-elapsed (- current-time last-time))
     (utilization (get-utilization-rate))
@@ -199,7 +208,7 @@
         (map-set user-supplies user (merge supply-info {
           amount: new-amount,
           supply-index: current-supply-index,
-          last-update: stacks-block-time,
+          last-update: block-height,
           accrued-interest: (+ (get accrued-interest supply-info) accrued-interest)
         }))
         true
@@ -223,7 +232,7 @@
         (map-set user-borrows user (merge borrow-info {
           amount: new-amount,
           borrow-index: current-borrow-index,
-          last-update: stacks-block-time,
+          last-update: block-height,
           accrued-interest: (+ (get accrued-interest borrow-info) accrued-interest)
         }))
         (var-set total-borrowed (+ (var-get total-borrowed) accrued-interest))
@@ -258,7 +267,7 @@
     (rates (calculate-interest-rates utilization))
   )
     (map-set pool-snapshots counter {
-      timestamp: stacks-block-time,
+      timestamp: block-height,
       total-supplied: (var-get total-supplied),
       total-borrowed: (var-get total-borrowed),
       utilization-rate: utilization,
@@ -295,14 +304,14 @@
         (map-set user-supplies tx-sender {
           amount: (+ (get amount existing-supply) amount),
           supply-index: (var-get supply-index),
-          last-update: stacks-block-time,
+          last-update: block-height,
           accrued-interest: (get accrued-interest existing-supply)
         })
       ;; Create new supply position
       (map-set user-supplies tx-sender {
         amount: amount,
         supply-index: (var-get supply-index),
-        last-update: stacks-block-time,
+        last-update: block-height,
         accrued-interest: u0
       })
     )
@@ -314,7 +323,7 @@
           total-supplied: (+ (get total-supplied existing-activity) amount)
         }))
       (map-set user-activity tx-sender {
-        first-supply: stacks-block-time,
+        first-supply: block-height,
         first-borrow: u0,
         total-supplied: amount,
         total-borrowed: u0,
@@ -357,7 +366,7 @@
             ;; Update user supply position
             (map-set user-supplies tx-sender (merge supply-info {
               amount: (- user-balance amount),
-              last-update: stacks-block-time
+              last-update: block-height
             }))
             
             ;; Transfer STX to user
@@ -387,8 +396,8 @@
     ;; Check pool utilization won't exceed maximum
     (let (
       (new-total-borrowed (+ (var-get total-borrowed) amount))
-      (total-supplied (var-get total-supplied))
-      (new-utilization (if (is-eq total-supplied u0) u0 (/ (* new-total-borrowed BASIS_POINTS) total-supplied)))
+      (pool-total-supplied (var-get total-supplied))
+      (new-utilization (if (is-eq pool-total-supplied u0) u0 (/ (* new-total-borrowed BASIS_POINTS) pool-total-supplied)))
     )
       (asserts! (<= new-utilization MAX_POOL_UTILIZATION) ERR_POOL_UTILIZATION_TOO_HIGH)
       
@@ -412,14 +421,14 @@
               amount: (+ (get amount existing-borrow) amount),
               collateral: (+ (get collateral existing-borrow) collateral-amount),
               borrow-index: (var-get borrow-index),
-              last-update: stacks-block-time,
+              last-update: block-height,
               accrued-interest: (get accrued-interest existing-borrow)
             })
           (map-set user-borrows tx-sender {
             amount: amount,
             collateral: collateral-amount,
             borrow-index: (var-get borrow-index),
-            last-update: stacks-block-time,
+            last-update: block-height,
             accrued-interest: u0
           })
         )
@@ -432,7 +441,7 @@
             }))
           (map-set user-activity tx-sender {
             first-supply: u0,
-            first-borrow: stacks-block-time,
+            first-borrow: block-height,
             total-supplied: u0,
             total-borrowed: amount,
             total-repaid: u0
@@ -497,14 +506,16 @@
               (map-set user-borrows tx-sender (merge borrow-info {
                 amount: remaining-debt,
                 collateral: remaining-collateral,
-                last-update: stacks-block-time
+                last-update: block-height
               }))
             )
             
             ;; Release collateral to user
-            (if (> collateral-to-release u0)
-              (try! (as-contract (stx-transfer? collateral-to-release tx-sender tx-sender)))
-              (ok true)
+            (begin
+              (if (> collateral-to-release u0)
+                (try! (as-contract (stx-transfer? collateral-to-release tx-sender tx-sender)))
+                true
+              )
             )
             
             ;; Update user activity

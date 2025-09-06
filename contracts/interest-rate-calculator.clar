@@ -76,7 +76,7 @@
 ;; Calculate utilization rate from total supplied and borrowed amounts
 (define-private (calculate-utilization-rate (total-supplied uint) (total-borrowed uint))
   (if (is-eq total-supplied u0)
-    u0
+    (ok u0)
     (begin
       (asserts! (<= total-borrowed total-supplied) ERR_INVALID_UTILIZATION)
       (ok (/ (* total-borrowed MAX_UTILIZATION) total-supplied))
@@ -128,11 +128,11 @@
 (define-private (store-rate-history (utilization uint) (borrow-rate uint) (supply-rate uint))
   (let ((counter (var-get rate-history-counter)))
     (map-set rate-history counter {
-      timestamp: stacks-block-time,
+      timestamp: block-height,
       utilization: utilization,
       borrow-rate: borrow-rate,
       supply-rate: supply-rate,
-      block-height: stacks-block-height
+      block-height: block-height
     })
     (var-set rate-history-counter (+ counter u1))
     true
@@ -187,7 +187,7 @@
           supply-rate: supply-rate
         })
       )
-    error-value error-value
+    error-value (err error-value)
   )
 )
 
@@ -244,7 +244,7 @@
         )
         (ok rates)
       )
-    error-value error-value
+    error-value (err error-value)
   )
 )
 
